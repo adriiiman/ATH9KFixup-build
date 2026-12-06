@@ -1,0 +1,47 @@
+name: Build ATH9KFixup
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Fetch MacKernelSDK
+        uses: actions/checkout@v4
+        with:
+          repository: acidanthera/MacKernelSDK
+          path: MacKernelSDK
+
+      - name: Fetch Lilu Debug
+        run: |
+          curl -s https://api.github.com/repos/acidanthera/Lilu/releases/latest \
+            | grep "browser_download_url.*DEBUG\.zip" \
+            | cut -d '"' -f 4 \
+            | xargs curl -L -o Lilu-DEBUG.zip
+          unzip -o Lilu-DEBUG.zip "Lilu.kext/*"
+
+      - name: Patch Mojave Kernel Limit
+        run: |
+          sed -i '' 's/KernelVersion::Mojave/static_cast<KernelVersion>(99)/g' ATH9KFixup/kern_ath9k.cpp
+
+      - name: Build ATH9KFixup.kext
+        run: |
+          xcodebuild -project ATH9KFixup.xcodeproj \
+            -configuration Release \
+            SYMROOT="$PWD/build" \
+            ARCHS=x86_64 \
+            ONLY_ACTIVE_ARCH=NO \
+            MACOSX_DEPLOYMENT_TARGET=10.15 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+          cd build/Release && zip -r ../../ATH9KFixup-Release.zip ATH9KFixup.kext
+
+      - name: Upload Compiled Kext
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATH9KFixup-Release
+          path: ATH9KFixup-Release.zip
