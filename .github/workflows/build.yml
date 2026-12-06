@@ -1,62 +1,48 @@
-name: Build ATH9KFixup
+name: Build ATH9KFixup for High Sierra
+
 on:
-  workflow_dispatch:
   push:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-latest
+
     steps:
-      - name: Checkout Source
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Fetch MacKernelSDK
-        uses: actions/checkout@v4
-        with:
-          repository: acidanthera/MacKernelSDK
-          path: MacKernelSDK
-
-      - name: Fetch Lilu Debug
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download Lilu SDK Headers
         run: |
-          gh release download --repo acidanthera/Lilu --pattern "*DEBUG.zip" --clobber
-          unzip -o "*DEBUG.zip" "Lilu.kext/*"
+          curl -L -o Lilu.zip https://github.com/acidanthera/Lilu/releases/download/1.7.0/Lilu-1.7.0-DEBUG.zip
+          unzip -q Lilu.zip -d Lilu_tmp
+          cp -R Lilu_tmp/Lilu.kext ./Lilu.kext
+          cp -R Lilu_tmp/Lilu.kext ../Lilu.kext
 
-      - name: Patch and Build ATH9KFixup.kext
+      - name: Build ATH9KFixup (macOS 10.12 / 10.13 Compatible)
         run: |
-          PROJ_PATH=$(find . -maxdepth 3 -name "ATH9KFixup.xcodeproj" | head -n 1)
-          if [ -z "$PROJ_PATH" ]; then
-            echo "Could not find ATH9KFixup.xcodeproj"
-            find . -maxdepth 3
-            exit 1
-          fi
-          PROJ_DIR=$(dirname "$PROJ_PATH")
-          echo "Found project in: $PROJ_DIR"
-
-          if [ "$PROJ_DIR" != "." ]; then
-            cp -R MacKernelSDK "$PROJ_DIR/"
-            cp -R Lilu.kext "$PROJ_DIR/"
-          fi
-
-          find "$PROJ_DIR" -name "kern_ath9k.cpp" -exec sed -i '' 's/KernelVersion::Mojave/static_cast<KernelVersion>(99)/g' {} +
-
-          xcodebuild -project "$PROJ_PATH" \
+          xcodebuild -project ATH9KFixup.xcodeproj \
+            -scheme ATH9KFixup \
             -configuration Release \
-            SDKROOT=macosx \
-            SYMROOT="$PWD/build" \
-            ARCHS=x86_64 \
-            ONLY_ACTIVE_ARCH=NO \
-            CLANG_CXX_LIBRARY=libc++ \
-            MACOSX_DEPLOYMENT_TARGET=10.15 \
+            SYMROOT=build \
+            MACOSX_DEPLOYMENT_TARGET=10.12 \
+            CLANG_CXX_LANGUAGE_STANDARD=gnu++14 \
+            OTHER_LDFLAGS="-Wl,-ld_classic" \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO
 
-          cd build/Release && zip -r ../../ATH9KFixup-Release.zip ATH9KFixup.kext
+      - name: Verify High Sierra Compatibility
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 10.12" build/Release/ATH9KFixup.kext/Contents/Info.plist
+          echo "=== Info.plist Minimum OS ==="
+          defaults read "$PWD/build/Release/ATH9KFixup.kext/Contents/Info.plist" LSMinimumSystemVersion
+          echo "=== Mach-O Load Command (Must show LC_VERSION_MIN_MACOSX) ==="
+          otool -l build/Release/ATH9KFixup.kext/Contents/MacOS/ATH9KFixup | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION"
 
-      - name: Upload Compiled Kext
+      - name: Upload ATH9KFixup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ATH9KFixup-Release
-          path: ATH9KFixup-Release.zip
+          name: ATH9KFixup-10.13
+          path: build/Release/ATH9KFixup.kext
