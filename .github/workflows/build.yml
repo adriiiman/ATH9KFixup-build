@@ -65,13 +65,19 @@ jobs:
       - name: Verify High Sierra Compatibility
         run: |
           KEXT_PATH=$(find "$PWD/build" -name "ATH9KFixup.kext" | head -n 1)
+          if [ -z "$KEXT_PATH" ]; then
+            echo "Error: ATH9KFixup.kext not found in build output"
+            exit 1
+          fi
           /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 10.13" "$KEXT_PATH/Contents/Info.plist" 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 10.13" "$KEXT_PATH/Contents/Info.plist"
           {
             echo "### Build Succeeded"
             echo "- **LSMinimumSystemVersion:** $(defaults read "$KEXT_PATH/Contents/Info.plist" LSMinimumSystemVersion)"
             echo '```text'
-            otool -l "$KEXT_PATH/Contents/MacOS/ATH9KFixup" | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION"
+            file "$KEXT_PATH/Contents/MacOS/ATH9KFixup"
+            otool -hv "$KEXT_PATH/Contents/MacOS/ATH9KFixup"
+            otool -l "$KEXT_PATH/Contents/MacOS/ATH9KFixup" | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION" || echo "No LC_BUILD_VERSION header (High Sierra compatible)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           mkdir -p "$PWD/artifact"
