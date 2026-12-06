@@ -13,7 +13,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Locate Xcode Project & Download Lilu 1.7.2 SDK
+      - name: Locate Xcode Project & Prepare Lilu 1.7.2 SDK
         run: |
           PROJ_PATH=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
           PROJ_DIR=$(dirname "$PROJ_PATH")
@@ -22,6 +22,72 @@ jobs:
 
           curl -L -o Lilu.zip https://github.com/acidanthera/Lilu/releases/download/1.7.2/Lilu-1.7.2-DEBUG.zip
           unzip -q Lilu.zip -d Lilu_tmp
+
+          cat << 'EOF' > Lilu_tmp/Lilu.kext/Contents/Resources/Headers/stdint.h
+          #ifndef _KERNEL_STDINT_SHIM_H_
+          #define _KERNEL_STDINT_SHIM_H_
+          #ifndef _INT8_T
+          #define _INT8_T
+          typedef __INT8_TYPE__ int8_t;
+          #endif
+          #ifndef _UINT8_T
+          #define _UINT8_T
+          typedef __UINT8_TYPE__ uint8_t;
+          #endif
+          #ifndef _INT16_T
+          #define _INT16_T
+          typedef __INT16_TYPE__ int16_t;
+          #endif
+          #ifndef _UINT16_T
+          #define _UINT16_T
+          typedef __UINT16_TYPE__ uint16_t;
+          #endif
+          #ifndef _INT32_T
+          #define _INT32_T
+          typedef __INT32_TYPE__ int32_t;
+          #endif
+          #ifndef _UINT32_T
+          #define _UINT32_T
+          typedef __UINT32_TYPE__ uint32_t;
+          #endif
+          #ifndef _INT64_T
+          #define _INT64_T
+          typedef __INT64_TYPE__ int64_t;
+          #endif
+          #ifndef _UINT64_T
+          #define _UINT64_T
+          typedef __UINT64_TYPE__ uint64_t;
+          #endif
+          #ifndef _INTPTR_T
+          #define _INTPTR_T
+          typedef __INTPTR_TYPE__ intptr_t;
+          #endif
+          #ifndef _UINTPTR_T
+          #define _UINTPTR_T
+          typedef __UINTPTR_TYPE__ uintptr_t;
+          #endif
+          #ifndef _INTMAX_T
+          #define _INTMAX_T
+          typedef __INTMAX_TYPE__ intmax_t;
+          #endif
+          #ifndef _UINTMAX_T
+          #define _UINTMAX_T
+          typedef __UINTMAX_TYPE__ uintmax_t;
+          #endif
+          #define INT8_MAX __INT8_MAX__
+          #define UINT8_MAX __UINT8_MAX__
+          #define INT16_MAX __INT16_MAX__
+          #define UINT16_MAX __UINT16_MAX__
+          #define INT32_MAX __INT32_MAX__
+          #define UINT32_MAX __UINT32_MAX__
+          #define INT64_MAX __INT64_MAX__
+          #define UINT64_MAX __UINT64_MAX__
+          #define INTPTR_MAX __INTPTR_MAX__
+          #define UINTPTR_MAX __UINTPTR_MAX__
+          #define SIZE_MAX __SIZE_MAX__
+          #endif
+          EOF
+
           cp -R Lilu_tmp/Lilu.kext "$PROJ_DIR/Lilu.kext"
           cp -R Lilu_tmp/Lilu.kext "$PROJ_DIR/../Lilu.kext" 2>/dev/null || true
 
