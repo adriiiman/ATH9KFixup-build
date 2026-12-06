@@ -17,11 +17,10 @@ jobs:
           path: MacKernelSDK
 
       - name: Fetch Lilu Debug
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -s https://api.github.com/repos/acidanthera/Lilu/releases/latest \
-            | grep "browser_download_url.*DEBUG\.zip" \
-            | cut -d '"' -f 4 \
-            | xargs curl -L -o Lilu-DEBUG.zip
+          gh release download --repo acidanthera/Lilu --pattern "*DEBUG.zip" -O Lilu-DEBUG.zip
           unzip -o Lilu-DEBUG.zip "Lilu.kext/*"
 
       - name: Patch Mojave Kernel Limit
@@ -32,10 +31,11 @@ jobs:
         run: |
           xcodebuild -project ATH9KFixup.xcodeproj \
             -configuration Release \
+            SDKROOT=macosx \
             SYMROOT="$PWD/build" \
             ARCHS=x86_64 \
             ONLY_ACTIVE_ARCH=NO \
-            MACOSX_DEPLOYMENT_TARGET=10.15 \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO
           cd build/Release && zip -r ../../ATH9KFixup-Release.zip ATH9KFixup.kext
