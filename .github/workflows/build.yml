@@ -20,24 +20,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo acidanthera/Lilu --pattern "*DEBUG.zip" -O Lilu-DEBUG.zip
-          unzip -o Lilu-DEBUG.zip "Lilu.kext/*"
+          gh release download --repo acidanthera/Lilu --pattern "*DEBUG.zip" --clobber
+          unzip -o "*DEBUG.zip" "Lilu.kext/*"
 
-      - name: Patch Mojave Kernel Limit
+      - name: Patch and Build ATH9KFixup.kext
         run: |
-          sed -i '' 's/KernelVersion::Mojave/static_cast<KernelVersion>(99)/g' ATH9KFixup/kern_ath9k.cpp
+          PROJ_PATH=$(find . -maxdepth 3 -name "ATH9KFixup.xcodeproj" | head -n 1)
+          if [ -z "$PROJ_PATH" ]; then
+            echo "Could not find ATH9KFixup.xcodeproj"
+            find . -maxdepth 3
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$PROJ_PATH")
+          echo "Found project in: $PROJ_DIR"
 
-      - name: Build ATH9KFixup.kext
-        run: |
-          xcodebuild -project ATH9KFixup.xcodeproj \
+          if [ "$PROJ_DIR" != "." ]; then
+            cp -R MacKernelSDK "$PROJ_DIR/"
+            cp -R Lilu.kext "$PROJ_DIR/"
+          fi
+
+          find "$PROJ_DIR" -name "kern_ath9k.cpp" -exec sed -i '' 's/KernelVersion::Mojave/static_cast<KernelVersion>(99)/g' {} +
+
+          xcodebuild -project "$PROJ_PATH" \
             -configuration Release \
             SDKROOT=macosx \
             SYMROOT="$PWD/build" \
             ARCHS=x86_64 \
             ONLY_ACTIVE_ARCH=NO \
+            CLANG_CXX_LIBRARY=libc++ \
+            MACOSX_DEPLOYMENT_TARGET=10.15 \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO
+
           cd build/Release && zip -r ../../ATH9KFixup-Release.zip ATH9KFixup.kext
 
       - name: Upload Compiled Kext
