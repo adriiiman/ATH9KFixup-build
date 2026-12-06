@@ -13,33 +13,44 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Download Lilu SDK Headers
+      - name: Locate Xcode Project & Download Lilu SDK
         run: |
+          PROJ_PATH=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          if [ -z "$PROJ_PATH" ]; then
+            echo "Error: No .xcodeproj found in repository!"
+            find . -maxdepth 3
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$PROJ_PATH")
+          echo "Found project: $PROJ_PATH"
+          echo "PROJ_PATH=$PROJ_PATH" >> $GITHUB_ENV
+          echo "PROJ_DIR=$PROJ_DIR" >> $GITHUB_ENV
+
           curl -L -o Lilu.zip https://github.com/acidanthera/Lilu/releases/download/1.7.0/Lilu-1.7.0-DEBUG.zip
           unzip -q Lilu.zip -d Lilu_tmp
-          cp -R Lilu_tmp/Lilu.kext ./Lilu.kext
-          cp -R Lilu_tmp/Lilu.kext ../Lilu.kext
+          cp -R Lilu_tmp/Lilu.kext "$PROJ_DIR/Lilu.kext"
+          cp -R Lilu_tmp/Lilu.kext "$PROJ_DIR/../Lilu.kext" 2>/dev/null || true
 
       - name: Build ATH9KFixup (macOS 10.12 / 10.13 Compatible)
         run: |
-          xcodebuild -project ATH9KFixup.xcodeproj \
-            -scheme ATH9KFixup \
+          xcodebuild -project "$PROJ_PATH" \
+            -alltargets \
             -configuration Release \
-            SYMROOT=build \
+            SYMROOT="$PWD/build" \
             MACOSX_DEPLOYMENT_TARGET=10.12 \
             CLANG_CXX_LANGUAGE_STANDARD=gnu++14 \
-            OTHER_LDFLAGS="-Wl,-ld_classic" \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO
 
       - name: Verify High Sierra Compatibility
         run: |
-          /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 10.12" build/Release/ATH9KFixup.kext/Contents/Info.plist
+          KEXT_PATH=$(find "$PWD/build" -name "ATH9KFixup.kext" | head -n 1)
+          /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 10.12" "$KEXT_PATH/Contents/Info.plist"
           echo "=== Info.plist Minimum OS ==="
-          defaults read "$PWD/build/Release/ATH9KFixup.kext/Contents/Info.plist" LSMinimumSystemVersion
-          echo "=== Mach-O Load Command (Must show LC_VERSION_MIN_MACOSX) ==="
-          otool -l build/Release/ATH9KFixup.kext/Contents/MacOS/ATH9KFixup | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION"
+          defaults read "$KEXT_PATH/Contents/Info.plist" LSMinimumSystemVersion
+          echo "=== Mach-O Load Command ==="
+          otool -l "$KEXT_PATH/Contents/MacOS/ATH9KFixup" | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION"
 
       - name: Upload ATH9KFixup Artifact
         uses: actions/upload-artifact@v4
