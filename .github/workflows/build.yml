@@ -93,18 +93,23 @@ jobs:
 
       - name: Build ATH9KFixup (macOS 10.13 High Sierra)
         run: |
+          set -o pipefail
           xcodebuild -project "$PROJ_PATH" \
             -alltargets \
             -configuration Release \
             SYMROOT="$PWD/build" \
             MACOSX_DEPLOYMENT_TARGET=10.13 \
             GCC_C_LANGUAGE_STANDARD=gnu11 \
-            CLANG_CXX_LANGUAGE_STANDARD=gnu++14 \
+            CLANG_CXX_LANGUAGE_STANDARD=gnu++17 \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             OTHER_CFLAGS="-Wno-error" \
             OTHER_CPLUSPLUSFLAGS="-Wno-error" \
             CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_REQUIRED=NO | tee build.log || {
+              echo "=== COMPILER ERRORS ==="
+              grep -E "error:|fatal error:" build.log
+              exit 1
+            }
 
       - name: Verify High Sierra Compatibility
         run: |
