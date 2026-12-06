@@ -15,8 +15,9 @@ jobs:
 
       - name: Locate Xcode Project & Prepare Lilu 1.7.2 SDK
         run: |
-          PROJ_PATH=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
-          PROJ_DIR=$(dirname "$PROJ_PATH")
+          RAW_PROJ=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          PROJ_DIR=$(cd "$(dirname "$RAW_PROJ")" && pwd)
+          PROJ_PATH="$PROJ_DIR/$(basename "$RAW_PROJ")"
           echo "PROJ_PATH=$PROJ_PATH" >> $GITHUB_ENV
           echo "PROJ_DIR=$PROJ_DIR" >> $GITHUB_ENV
 
@@ -94,6 +95,7 @@ jobs:
       - name: Build ATH9KFixup (macOS 10.13 High Sierra)
         run: |
           set -o pipefail
+          SDK_PATH=$(xcrun --show-sdk-path)
           xcodebuild -project "$PROJ_PATH" \
             -alltargets \
             -configuration Release \
@@ -102,8 +104,9 @@ jobs:
             GCC_C_LANGUAGE_STANDARD=gnu11 \
             CLANG_CXX_LANGUAGE_STANDARD=gnu++17 \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
-            OTHER_CFLAGS="-Wno-error" \
-            OTHER_CPLUSPLUSFLAGS="-Wno-error" \
+            HEADER_SEARCH_PATHS="\$(inherited) $SDK_PATH/System/Library/Frameworks/Kernel.framework/Headers $SDK_PATH/System/Library/Frameworks/Kernel.framework/PrivateHeaders $PROJ_DIR/Lilu.kext/Contents/Resources/Headers" \
+            OTHER_CFLAGS="\$(inherited) -Wno-error" \
+            OTHER_CPLUSPLUSFLAGS="\$(inherited) -Wno-error" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO | tee build.log || {
               echo "=== COMPILER ERRORS ==="
@@ -119,9 +122,11 @@ jobs:
           defaults read "$KEXT_PATH/Contents/Info.plist" LSMinimumSystemVersion
           echo "=== Mach-O Load Command ==="
           otool -l "$KEXT_PATH/Contents/MacOS/ATH9KFixup" | grep -A 3 -E "LC_VERSION_MIN|LC_BUILD_VERSION"
+          mkdir -p "$PWD/artifact"
+          cp -R "$KEXT_PATH" "$PWD/artifact/ATH9KFixup.kext"
 
       - name: Upload ATH9KFixup Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ATH9KFixup-10.13
-          path: build/Release/ATH9KFixup.kext
+          path: artifact/ATH9KFixup.kext
